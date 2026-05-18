@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QC Inspector - Defect Hunter</title>
+    <style>
+        :root {
+            --bg-color: #121824;
+            --panel-color: #1e293b;
+            --accent-blue: #0ea5e9;
+            --accent-green: #10b981;
+            --accent-red: #ef4444;
+            --accent-yellow: #f59e0b;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            color: var(--text-main);
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            width: 100vw;
+        }
+
+        /* Landscape Game Container */
+        #game-container {
+            width: 100%;
+            max-width: 1024px;
+            height: 100%;
+            max-height: 576px;
+            background: radial-gradient(circle at center, #1e293b 0%, #0f172a 100%);
+            border: 4px solid #334155;
+            border-radius: 12px;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            overflow: hidden;
+        }
+
+        /* Top Dashboard Header */
+        #dashboard {
+            height: 70px;
+            background-color: rgba(15, 23, 42, 0.8);
+            border-bottom: 3px solid #334155;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0 30px;
+            z-index: 10;
+        }
+
+        .stat-box {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .stat-label {
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            color: var(--text-muted);
+            margin-bottom: 2px;
+        }
+
+        .stat-value {
+            font-size: 1.6rem;
+            font-weight: bold;
+            font-family: monospace;
+        }
+
+        #timer-val { color: var(--accent-yellow); }
+        #score-val { color: var(--accent-green); }
+        
+        #combo-container {
+            background: rgba(14, 165, 233, 0.1);
+            padding: 4px 15px;
+            border-radius: 20px;
+            border: 1px solid rgba(43, 164, 233, 0.3);
+            transition: transform 0.1s ease;
+        }
+        #combo-val { color: var(--accent-blue); }
+
+        /* Factory Floor Layout */
+        #factory-floor {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-evenly;
+            padding: 20px 0;
+            position: relative;
+        }
+
+        /* Conveyor Belt System */
+        .conveyor-row {
+            height: 110px;
+            position: relative;
+            display: flex;
+            align-items: center;
+        }
+
+        .belt-label {
+            position: absolute;
+            left: 15px;
+            top: -10px;
+            background: #334155;
+            font-size: 0.7rem;
+            padding: 2px 8px;
+            border-radius: 4px;
+            color: var(--text-muted);
+            font-weight: bold;
+            z-index: 5;
+            border: 1px solid #475569;
+        }
+
+        .belt-structure {
+            position: absolute;
+            left: 0;
+            right: 0;
+            height: 44px;
+            background: #1e293b;
+            border-top: 4px solid #475569;
+            border-bottom: 4px solid #475569;
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.5);
+            z-index: 1;
+        }
+
+        .belt-track {
+            position: absolute;
+            left: 0;
+            right: 0;
+            height: 24px;
+            top: 6px;
+            background: linear-gradient(90deg, #334155 50%, #1e293b 50%);
+            background-size: 30px 100%;
+            animation: moveBelt 0.8s linear infinite;
+        }
+
+        @keyframes moveBelt {
+            0% { background-position: 0px 0; }
+            100% { background-position: 30px 0; }
+        }
+
+        /* Items / Products */
+        .item-spawn-zone {
+            position: absolute;
+            left: 0;
+            right: 0;
+            height: 100%;
+            z-index: 2;
+            overflow: hidden;
+        }
+
+        .product {
+            position: absolute;
+            bottom: 25px; /* Aligned onto the belt rollers */
+            width: 65px;
+            height: 65px;
+            background: #334155;
+            border: 3px solid #64748b;
+            border-radius: 12px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 2rem;
+            cursor: pointer;
+            box-shadow: 0 8px 16px rgba(0,0,0,0.3);
+            transform: translateX(-80px);
+            animation: travel 5s linear forwards;
+            transition: transform 0.1s ease, border-color 0.2s;
+        }
+
+        .product:hover {
+            transform: scale(1.05) translateX(0);
+            border-color: #94a3b8;
+        }
+
+        @keyframes travel {
+            0% { left: 0%; transform: translateX(-80px); }
+            100% { left: 100%; transform: translateX(0px); }
+        }
+
+        /* Defective Item Styling */
+        .product.defective {
+            border-color: #b91c1c;
+            background: #451a03;
+            box-shadow: 0 0 15px rgba(239, 68, 68, 0.4), inset 0 0 10px rgba(239, 68, 68, 0.2);
+            animation: travel 5s linear forwards, glitch 0.3s infinite alternate;
+        }
+        
+        .product.defective::after {
+            content: '⚠️';
+            position: absolute;
+            top: -12px;
+            right: -12px;
+            font-size: 1rem;
+            background: var(--accent-red);
+            border-radius: 50%;
+            width: 20px;
+            height: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.5);
+        }
+
+        @keyframes glitch {
+            0% { transform: rotate(-3deg) scale(1); }
+            100% { transform: rotate(3deg) scale(1.03); }
+        }
+
+        /* UI Overlay Modals */
+        .modal {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(15, 23, 42, 0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            backdrop-filter: blur(8px);
+            transition: opacity 0.3s ease;
+        }
+
+        .modal.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .modal h1 {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+            color: var(--text-main);
+            text-shadow: 0 0 10px rgba(14, 165, 233, 0.5);
+            letter-spacing: 2px;
+        }
+
+        .modal p {
+            color: var(--text-muted);
+            margin-bottom: 30px;
+            text-align: center;
+            max-width: 400px;
+            line-height: 1.5;
+        }
+
+        .btn {
+            background: linear-gradient(135deg, var(--accent-blue) 0%, #0369a1 100%);
+            color: white;
+            border: none;
+            padding: 14px 40px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            border-radius: 8px;
+            cursor: pointer;
+            box-shadow: 0 4px 14px rgba(14, 165, 233, 0.4);
+            transition: transform 0.1s, box-shadow 0.2s;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(14, 165, 233, 0.6);
+        }
+
+        .btn:active {
+            transform: translateY(1px);
+        }
+
+        /* Toast Floating Scores */
+        .score-pop {
+            position: absolute;
+            font-weight: bold;
+            font-size: 1.5rem;
+            pointer-events: none;
+            z-index: 50;
+            animation: floatUp 0.6s ease-out forwards;
+        }
+
+        @keyframes floatUp {
+            0% { transform: translateY(0) scale(0.8); opacity: 1; }
+            100% { transform: translateY(-50px) scale(1.2); opacity: 0; }
+        }
+
+        /* Screen Shake effect for errors */
+        .shake {
+            animation: screenShake 0.3s linear;
+        }
+
+        @keyframes screenShake {
+            0%, 100% { transform: translate(0, 0); }
+            20%, 60% { transform: translate(-4px, 4px); }
+            40%, 80% { transform: translate(4px, -4px); }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        
+        <!-- Top Stats Panel -->
+        <div id="dashboard">
+            <div class="stat-box">
+                <span class="stat-label">Time Remaining</span>
+                <span id="timer-val" class="stat-value">30s</span>
+            </div>
+            
+            <div id="combo-container" class="stat-box">
+                <span class="stat-label" style="color: var(--accent-blue)">Combo Multiplier</span>
+                <span id="combo-val" class="stat-value">x1</span>
+            </div>
+
+            <div class="stat-box">
+                <span class="stat-label">Current Score</span>
+                <span id="score-val" class="stat-value">0000</span>
+            </div>
+        </div>
+
+        <!-- Factory Belts Floor -->
+        <div id="factory-floor">
+            
+            <!-- Belt 1 -->
+            <div class="conveyor-row" id="belt-row-1">
+                <div class="belt-label">CONVEYOR LINE A</div>
+                <div class="belt-structure">
+                    <div class="belt-track"></div>
+                </div>
+                <div class="item-spawn-zone" id="spawn-1"></div>
+            </div>
+
+            <!-- Belt 2 -->
+            <div class="conveyor-row" id="belt-row-2">
+                <div class="belt-label">CONVEYOR LINE B</div>
+                <div class="belt-structure">
+                    <div class="belt-track"></div>
+                </div>
+                <div class="item-spawn-zone" id="spawn-2"></div>
+            </div>
+
+        </div>
+
+        <!-- Screens Overlay -->
+        <!-- Start Screen -->
+        <div id="start-screen" class="modal">
+            <h1>QC INSPECTOR</h1>
+            <p>Tap or click on <b>DEFECTIVE</b> products (glowing red with ⚠️ badges) to pull them off the line. Correct items safely pass. Missing a defect or clicking perfect inventory breaks your combo chain!</p>
+            <button class="btn" onclick="startGame()">START SHIFT</button>
+        </div>
+
+        <!-- End Screen -->
+        <div id="game-over-screen" class="modal hidden">
+            <h1 style="color: var(--accent-yellow);">SHIFT COMPLETE</h1>
+            <p>Excellent work out there inspector. Here is your evaluation data:</p>
+            <div class="stat-box" style="margin-bottom: 30px;">
+                <span class="stat-label">Final Approved Score</span>
+                <span id="final-score" class="stat-value" style="font-size: 3rem; color: var(--accent-green);">0</span>
+            </div>
+            <button class="btn" onclick="startGame()">START NEW SHIFT</button>
+        </div>
+
+    </div>
+
+    <script>
+        const GAME_DURATION = 30; // seconds
+        let score = 0;
+        let combo = 1;
+        let timeLeft = GAME_DURATION;
+        let gameActive = false;
+        let gameInterval = null;
+        let spawnIntervalA = null;
+        let spawnIntervalB = null;
+
+        // Visual catalogs for pristine vs defective items
+        const perfectItems = ['📦', '🤖', '📱', '🎮', '🚗', '📻'];
+        const defectiveItems = ['🪹', '🪫', '💔', '🩹', '💥', '🩻'];
+
+        const scoreVal = document.getElementById('score-val');
+        const comboVal = document.getElementById('combo-val');
+        const comboContainer = document.getElementById('combo-container');
+        const timerVal = document.getElementById('timer-val');
+        const gameContainer = document.getElementById('game-container');
+        const spawnZone1 = document.getElementById('spawn-1');
+        const spawnZone2 = document.getElementById('spawn-2');
+        const startScreen = document.getElementById('start-screen');
+        const gameOverScreen = document.getElementById('game-over-screen');
+        const finalScoreText = document.getElementById('final-score');
+
+        function startGame() {
+            // Reset state
+            score = 0;
+            combo = 1;
+            timeLeft = GAME_DURATION;
+            gameActive = true;
+            
+            scoreVal.textContent = '0000';
+            comboVal.textContent = 'x1';
+            timerVal.textContent = timeLeft + 's';
+            
+            spawnZone1.innerHTML = '';
+            spawnZone2.innerHTML = '';
+
+            startScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+
+            // Game Engine Clock
+            gameInterval = setInterval(updateTimer, 1000);
+
+            // Dynamic staggered item loops for both lines
+            startSpawning();
+        }
+
+        function updateTimer() {
+            timeLeft--;
+            timerVal.textContent = timeLeft + 's';
+
+            if (timeLeft <= 5) {
+                timerVal.style.color = 'var(--accent-red)';
+            } else {
+                timerVal.style.color = 'var(--accent-yellow)';
+            }
+
+            if (timeLeft <= 0) {
+                endGame();
+            }
+        }
+
+        function startSpawning() {
+            // Random loops to simulate actual organic line arrivals
+            function loopA() {
+                if(!gameActive) return;
+                spawnProduct(spawnZone1);
+                spawnIntervalA = setTimeout(loopA, Math.random() * 1200 + 800); 
+            }
+            function loopB() {
+                if(!gameActive) return;
+                spawnProduct(spawnZone2);
+                spawnIntervalB = setTimeout(loopB, Math.random() * 1400 + 900);
+            }
+            loopA();
+            loopB();
+        }
+
+        function spawnProduct(zone) {
+            if (!gameActive) return;
+
+            const productEl = document.createElement('div');
+            productEl.classList.add('product');
+
+            // 35% chance to generate a line defect
+            const isDefective = Math.random() < 0.35;
+            
+            if (isDefective) {
+                productEl.classList.add('defective');
+                // Grab matching/thematically broken item context
+                productEl.textContent = defectiveItems[Math.floor(Math.random() * defectiveItems.length)];
+            } else {
+                productEl.textContent = perfectItems[Math.floor(Math.random() * perfectItems.length)];
+            }
+
+            // Click Interaction Handling
+            productEl.addEventListener('mousedown', (e) => {
+                e.stopPropagation();
+                handleInspection(productEl, isDefective, e);
+            });
+
+            // Tracking items that escape past the field of view
+            productEl.addEventListener('animationend', () => {
+                if (isDefective && gameActive) {
+                    // Line penalty: let a defect slip by unchecked
+                    triggerComboBreak();
+                    createFloatingText(zone.getBoundingClientRect().right - 100, productEl.getBoundingClientRect().top, 'MISS!', 'var(--accent-red)');
+                }
+                productEl.remove();
+            });
+
+            zone.appendChild(productEl);
+        }
+
+        function handleInspection(element, isDefective, event) {
+            if (!gameActive) return;
+
+            const rect = element.getBoundingClientRect();
+            const containerRect = gameContainer.getBoundingClientRect();
+            const relativeX = rect.left - containerRect.left + 20;
+            const relativeY = rect.top - containerRect.top;
+
+            if (isDefective) {
+                // Earn Points
+                const basePoints = 10;
+                const turnScore = basePoints * combo;
+                score += turnScore;
+                
+                // Show floating award
+                createFloatingText(relativeX, relativeY, `+${turnScore} (x${combo})`, 'var(--accent-green)');
+                
+                // Advance Combo Chain
+                combo++;
+                comboVal.textContent = `x${combo}`;
+                bounceElement(comboContainer);
+            } else {
+                // Broken Protocol: Handled functional units erroneously
+                triggerComboBreak();
+                score = Math.max(0, score - 15); // Safety floor
+                createFloatingText(relativeX, relativeY, '-15 BAD CALL', 'var(--accent-red)');
+                triggerScreenShake();
+            }
+
+            scoreVal.textContent = String(score).padStart(4, '0');
+            element.remove(); // Pull it out of workflow production sequence
+        }
+
+        function triggerComboBreak() {
+            combo = 1;
+            comboVal.textContent = 'x1';
+        }
+
+        function createFloatingText(x, y, text, color) {
+            const popup = document.createElement('div');
+            popup.className = 'score-pop';
+            popup.style.left = `${x}px`;
+            popup.style.top = `${y}px`;
+            popup.style.color = color;
+            popup.textContent = text;
+            gameContainer.appendChild(popup);
+
+            popup.addEventListener('animationend', () => popup.remove());
+        }
+
+        function bounceElement(el) {
+            el.style.transform = 'scale(1.2)';
+            setTimeout(() => el.style.transform = 'scale(1)', 100);
+        }
+
+        function triggerScreenShake() {
+            gameContainer.classList.add('shake');
+            setTimeout(() => gameContainer.classList.remove('shake'), 300);
+        }
+
+        function endGame() {
+            gameActive = false;
+            clearInterval(gameInterval);
+            clearTimeout(spawnIntervalA);
+            clearTimeout(spawnIntervalB);
+
+            // Halt and clean old active assets
+            document.querySelectorAll('.product').forEach(el => el.remove());
+
+            finalScoreText.textContent = score;
+            gameOverScreen.classList.remove('hidden');
+        }
+    </script>
+</body>
+</html>
